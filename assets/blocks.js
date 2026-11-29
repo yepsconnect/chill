@@ -19,6 +19,7 @@
   let view, nextView;
   const ui = arcade.game({
     id: 'blocks',
+    board:boardCanvas,
     alternateAutoTrack: true,
     help: [
       'Собирай полные ряды. После очистки блоки оседают и могут собрать новые ряды.',
@@ -200,7 +201,10 @@
 
   function updateLayout(time){
     const showField = preferences.auto;
-    if (showField === viewing) return;
+    if (showField === viewing){
+      resize();
+      return;
+    }
     viewing = showField;
     document.body.classList.toggle('blocks-full-field',viewing);
     measure();
@@ -353,7 +357,6 @@
   boardCanvas.addEventListener('pointercancel',() => { touch = null; });
   addEventListener('resize',resize);
   reset();
-  resize();
   const now = performance.now();
   updateLayout(now);
   if (preferences.auto && round.mode !== 'play') start(now);

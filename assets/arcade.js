@@ -46,7 +46,7 @@
     return Number.isSafeInteger(legacy) && legacy > 0 ? [{score:legacy,date:null}] : [];
   }
 
-  function game({id,alternateAutoTrack = false,help = [],onPause,onResume}){
+  function game({id,board,alternateAutoTrack = false,help = [],onPause,onResume}){
     const isMenu = !id;
     const settingsKey = id+'Settings';
     const historyKey = id+'History';
@@ -174,9 +174,21 @@
       if (pausedAt !== null) return;
       audio.unlock();
       if (modal === info) showHistory();
+      if (preferences.auto && board){
+        // Some browsers change the visible viewport when a dialog gains focus.
+        const {width,height} = board.getBoundingClientRect();
+        board.style.setProperty('--paused-board-width',width+'px');
+        board.style.setProperty('--paused-board-height',height+'px');
+      }
       pausedAt = performance.now();
       onPause?.();
       modal.showModal();
+    }
+
+    function releaseBoardSize(){
+      if (!board) return;
+      board.style.removeProperty('--paused-board-width');
+      board.style.removeProperty('--paused-board-height');
     }
 
     const openSettings = () => openDialog(dialog);
@@ -200,6 +212,7 @@
       });
       modal.addEventListener('close',() => {
         const duration = performance.now()-pausedAt;
+        releaseBoardSize();
         pausedAt = null;
         onResume?.(duration,startOnClose);
         startOnClose = false;
@@ -216,7 +229,7 @@
         audio.unlock();
       });
     }
-    setupFullscreen(openSettings,dialog,signal);
+    setupFullscreen(openSettings,dialog,signal,releaseBoardSize);
 
     // Retry when the page is restored or receives a gesture that permits audio.
     addEventListener('pageshow',audio.unlock,{signal});
@@ -242,7 +255,7 @@
     };
   }
 
-  function setupFullscreen(openSettings,dialog,signal){
+  function setupFullscreen(openSettings,dialog,signal,releaseBoardSize){
     const input = document.querySelector('#fullscreen');
     const status = document.querySelector('#fullscreen-status');
     const root = document.documentElement;
@@ -270,6 +283,7 @@
     document.addEventListener('fullscreenchange',update,{signal});
     document.addEventListener('webkitfullscreenchange',update,{signal});
     input.addEventListener('change',async () => {
+      releaseBoardSize();
       changing = input.disabled = true;
       setStatus('');
       try {

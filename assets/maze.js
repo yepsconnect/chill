@@ -14,6 +14,7 @@
   let mode, position, previous, moves, lastMove, wonAt, trail, explorer, usedAuto, touch;
   const ui = arcade.game({
     id:'maze',
+    board:canvas,
     help:[
       'Найди выход, отмеченный светящимся кольцом. Чем меньше лишних шагов, тем выше счёт.',
       'Двигайся стрелками или клавишами WASD. На сенсорном экране можно смахнуть в нужную сторону или коснуться соседней клетки.'

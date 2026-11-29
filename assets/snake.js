@@ -5,6 +5,7 @@
   const directions = [{x:0,y:1}, {x:1,y:0}, {x:0,y:-1}, {x:-1,y:0}];
   const ui = arcade.game({
     id: 'snake',
+    board:c,
     onPause(){ touch = null; },
     onResume(duration, autoStart){
       last += duration;
@@ -20,7 +21,7 @@
 
   function updateLayout(){
     const full = preferences.auto;
-    if (W !== undefined && document.body.classList.contains('snake-full-field') === full) return;
+    if (document.body.classList.contains('snake-full-field') === full && W === c.clientWidth && H === c.clientHeight) return;
     document.body.classList.toggle('snake-full-field',full);
     resize(mode !== 'ready');
   }
