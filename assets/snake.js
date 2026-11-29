@@ -5,7 +5,6 @@
   const directions = [{x:0,y:1}, {x:1,y:0}, {x:0,y:-1}, {x:-1,y:0}];
   const ui = arcade.game({
     id: 'snake',
-    effectLabel: 'Звук съедания',
     onPause(){ touch = null; },
     onResume(duration, autoStart){
       last += duration;
@@ -16,11 +15,11 @@
   });
   const {preferences} = ui;
   let touch;
-  let W,H,C,R,S,ox,oy,snake,prev,food,dir,next,mode,points,cycleOrder,usedAuto;
+  let W,H,C,R,S,stepX,stepY,ox,oy,snake,prev,food,dir,next,mode,points,cycleOrder,usedAuto;
   let last = 0;
 
   function updateLayout(){
-    const full = preferences.fullField;
+    const full = preferences.auto;
     if (W !== undefined && document.body.classList.contains('snake-full-field') === full) return;
     document.body.classList.toggle('snake-full-field',full);
     resize(mode !== 'ready');
@@ -41,8 +40,10 @@
       cycleOrder = buildCycle();
     }
     S = Math.min(size,W/C,H/R);
-    ox = (W-(C-1)*S)/2;
-    oy = (H-(R-1)*S)/2;
+    stepX = preferences.auto ? W/C : S;
+    stepY = preferences.auto ? H/R : S;
+    ox = (W-(C-1)*stepX)/2;
+    oy = (H-(R-1)*stepY)/2;
     if (newBoard) reset();
   }
 
@@ -246,27 +247,27 @@
     const f = preferences.smooth && mode === 'play' ? Math.max(0,Math.min(1,(time-last)/moveInterval())) : 1;
     g.clearRect(0,0,W,H);
     for (let y = 0; y < R; y++){
-      for (let x = 0; x < C; x++) dot(ox+x*S,oy+y*S,1.8,'#303030');
+      for (let x = 0; x < C; x++) dot(ox+x*stepX,oy+y*stepY,1.8,'#303030');
     }
     if (food){
       const radius = S*(.31+.055*Math.sin(time*2*Math.PI/1150));
       const colors = preferences.color ? ['#efa7b3','#795763'] : ['#ddd','#333'];
-      dot(ox+food.x*S,oy+food.y*S,radius,colors[mode === 'dead' ? 1 : 0]);
+      dot(ox+food.x*stepX,oy+food.y*stepY,radius,colors[mode === 'dead' ? 1 : 0]);
     }
 
     for (let i = snake.length-1; i >= 0; i--){
       const p = snake[i], q = prev[i] || p;
       const dx = p.x-q.x, dy = p.y-q.y;
-      const x = ox+(q.x+(Math.abs(dx)>1 ? dx-Math.sign(dx)*C : dx)*f)*S;
-      const y = oy+(q.y+(Math.abs(dy)>1 ? dy-Math.sign(dy)*R : dy)*f)*S;
+      const x = ox+(q.x+(Math.abs(dx)>1 ? dx-Math.sign(dx)*C : dx)*f)*stepX;
+      const y = oy+(q.y+(Math.abs(dy)>1 ? dy-Math.sign(dy)*R : dy)*f)*stepY;
       const r = S*(i === 0 ? .41 : Math.max(.22,.34-i*.009));
       const v = mode === 'dead' ? 65 : Math.max(155,255-i*8);
       const color = preferences.color
         ? 'hsl(146 43% '+(mode === 'dead' ? 28 : Math.max(61,80-i*1.5))+'%)'
         : 'rgb('+v+','+v+','+v+')';
 
-      for (const wx of [-C*S,0,C*S]){
-        for (const wy of [-R*S,0,R*S]){
+      for (const wx of [-C*stepX,0,C*stepX]){
+        for (const wy of [-R*stepY,0,R*stepY]){
           const xx = x+wx, yy = y+wy;
           if (xx+r < 0 || xx-r > W || yy+r < 0 || yy-r > H) continue;
           dot(xx,yy,r,color);

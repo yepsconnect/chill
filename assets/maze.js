@@ -14,7 +14,6 @@
   let mode, position, previous, moves, lastMove, wonAt, trail, explorer, usedAuto, touch;
   const ui = arcade.game({
     id:'maze',
-    effectLabel:'Звук выхода',
     help:[
       'Найди выход, отмеченный светящимся кольцом. Чем меньше лишних шагов, тем выше счёт.',
       'Двигайся стрелками или клавишами WASD. На сенсорном экране можно смахнуть в нужную сторону или коснуться соседней клетки.'
@@ -115,12 +114,12 @@
   }
 
   function sizeMaze(){
-    const inset = preferences.fullField ? 4 : 10;
+    const inset = preferences.auto ? 4 : 10;
     const availableWidth = Math.max(0,width-inset)/maze.columns;
     const availableHeight = Math.max(0,height-inset)/maze.rows;
     const square = Math.min(availableWidth,availableHeight);
-    cellWidth = preferences.fullField ? availableWidth : square;
-    cellHeight = preferences.fullField ? availableHeight : square;
+    cellWidth = preferences.auto ? availableWidth : square;
+    cellHeight = preferences.auto ? availableHeight : square;
     left = (width-cellWidth*maze.columns)/2;
     top = (height-cellHeight*maze.rows)/2;
     walls = buildWalls();
@@ -136,12 +135,12 @@
   }
 
   function updateLayout(){
-    document.body.classList.toggle('maze-full-field',preferences.fullField);
+    document.body.classList.toggle('maze-full-field',preferences.auto);
     resize();
   }
 
   function reset(){
-    const target = preferences.fullField ? 520 : 320;
+    const target = preferences.auto ? 520 : 320;
     const size = Math.sqrt(Math.max(1,width)*Math.max(1,height)/target);
     const columns = Math.max(8,Math.min(52,Math.round(width/size)));
     const rows = Math.max(8,Math.min(42,Math.round(height/size)));

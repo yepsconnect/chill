@@ -19,9 +19,7 @@
   let view, nextView;
   const ui = arcade.game({
     id: 'blocks',
-    effectLabel: 'Звук очистки рядов',
     alternateAutoTrack: true,
-    fieldAutoOnly: true,
     help: [
       'Собирай полные ряды. После очистки блоки оседают и могут собрать новые ряды.',
       'Клавиатура. ← → двигают фигуру, ↑ поворачивает, ↓ опускает, пробел сбрасывает на дно.',
@@ -201,7 +199,7 @@
   }
 
   function updateLayout(time){
-    const showField = preferences.auto && preferences.fullField;
+    const showField = preferences.auto;
     if (showField === viewing) return;
     viewing = showField;
     document.body.classList.toggle('blocks-full-field',viewing);

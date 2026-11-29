@@ -46,7 +46,7 @@
     return Number.isSafeInteger(legacy) && legacy > 0 ? [{score:legacy,date:null}] : [];
   }
 
-  function game({id,effectLabel,alternateAutoTrack = false,fieldAutoOnly = false,help = [],onPause,onResume}){
+  function game({id,alternateAutoTrack = false,help = [],onPause,onResume}){
     const isMenu = !id;
     const settingsKey = id+'Settings';
     const historyKey = id+'History';
@@ -61,15 +61,13 @@
       music: oldAudio?.music !== false,
       effect: (oldAudio?.effect ?? oldAudio?.eat) !== false,
       color: (shared?.color ?? oldMode?.color) === true,
-      smooth: saved?.smooth !== false,
-      fullField: (shared?.fullField ?? blocksSettings?.fullField) !== false
+      smooth: (shared?.smooth ?? saved?.smooth ?? snakeSettings?.smooth ?? blocksSettings?.smooth ?? read('mazeSettings')?.smooth) !== false
     };
 
     function saveShared(){
-      const {auto,music,effect,color,fullField} = preferences;
-      save('arcadeSettings',{auto,music,effect,color,fullField});
+      save('arcadeSettings',preferences);
     }
-    if (!shared) saveShared();
+    if (typeof shared?.smooth !== 'boolean') saveShared();
     document.body.classList.toggle('arcade-pastel',preferences.color);
     let entries = isMenu ? [] : loadHistory(id,historyKey);
     let pausedAt = null, startOnClose = false;
@@ -88,27 +86,33 @@
           ${isMenu ? '' : '<a id="arcade-home" class="hud-home">Игры</a>'}
           <button id="audio-start" type="button" hidden>Включить музыку</button>
         </div>
-        ${isMenu ? '' : '<span id="score" aria-label="Счёт"></span>'}
+        ${isMenu ? '' : `<button id="open-game-info" class="icon-button score-button" type="button" aria-haspopup="dialog" aria-labelledby="score-label score">
+          <span id="score-label" class="visually-hidden">Правила, рекорды и текущий счёт</span>
+          <span id="score"></span><span aria-hidden="true">ⓘ</span>
+        </button>`}
       </div>
-      <dialog id="settings" aria-labelledby="settings-title">
+      <dialog id="settings" class="arcade-dialog" aria-labelledby="settings-title">
         <header class="settings-header">
           <h1 id="settings-title">Настройки</h1>
-          <button id="close-settings" class="icon-button" type="button" aria-label="Закрыть настройки" autofocus>×</button>
+          <button class="icon-button" data-close type="button" aria-label="Закрыть настройки" autofocus>×</button>
         </header>
         <label class="setting-row">Автомод <input type="checkbox" role="switch" name="auto"></label>
         <label class="setting-row">Фоновая музыка <input type="checkbox" role="switch" name="music"></label>
-        <label class="setting-row"><span id="effect-label"></span><input type="checkbox" role="switch" name="effect"></label>
+        <label class="setting-row">Игровые звуки <input type="checkbox" role="switch" name="effect"></label>
         <label class="setting-row">Цветной режим <input type="checkbox" role="switch" name="color"></label>
-        ${isMenu ? '' : '<label class="setting-row">Плавное движение <input type="checkbox" role="switch" name="smooth"></label>'}
-        <label class="setting-row">${fieldAutoOnly ? 'Поле на весь экран в автомоде' : 'Поле на весь экран'}
-          <input type="checkbox" role="switch" name="fullField">
-        </label>
-        <label class="setting-row">Полный экран браузера
+        <label class="setting-row">Полноэкранный режим
           <input id="fullscreen" type="checkbox" role="switch" aria-describedby="fullscreen-status">
         </label>
         <p id="fullscreen-status" class="settings-status" role="status" hidden></p>
+        <label class="setting-row">Плавное движение <input type="checkbox" role="switch" name="smooth"></label>
+      </dialog>
+      ${isMenu ? '' : `<dialog id="game-info" class="arcade-dialog" aria-labelledby="game-info-title">
+        <header class="settings-header">
+          <h1 id="game-info-title">Об игре</h1>
+          <button class="icon-button" data-close type="button" aria-label="Закрыть информацию об игре" autofocus>×</button>
+        </header>
         ${help.length ? '<section class="settings-help" aria-labelledby="help-title"><h2 id="help-title">Как играть</h2></section>' : ''}
-        ${isMenu ? '' : `<section class="history" aria-labelledby="history-title">
+        <section class="history" aria-labelledby="history-title">
           <h2 id="history-title">Топ-50</h2>
           <p class="history-empty" id="history-empty">Пока нет результатов</p>
           <div id="history-scroll" class="history-scroll" role="region" aria-labelledby="history-title" tabindex="0" hidden>
@@ -117,20 +121,19 @@
               <tbody id="history-rows"></tbody>
             </table>
           </div>
-        </section>`}
-      </dialog>`);
+        </section>
+      </dialog>`}`);
     const score = document.querySelector('#score');
     const dialog = document.querySelector('#settings');
+    const info = document.querySelector('#game-info');
     const empty = document.querySelector('#history-empty');
     const scroll = document.querySelector('#history-scroll');
     const rows = document.querySelector('#history-rows');
     const home = document.querySelector('#arcade-home');
     const audioStart = document.querySelector('#audio-start');
-    const fieldInput = dialog.querySelector('[name="fullField"]');
     audioStart.addEventListener('click',audio.unlock);
     audio.unlock();
     if (home) home.href = path();
-    document.querySelector('#effect-label').textContent = effectLabel;
     const helpSection = document.querySelector('.settings-help');
     for (const line of help){
       const text = document.createElement('p');
@@ -167,56 +170,52 @@
       scroll.scrollTop = 0;
     }
 
-    function openSettings(){
+    function openDialog(modal){
       if (pausedAt !== null) return;
       audio.unlock();
-      showHistory();
+      if (modal === info) showHistory();
       pausedAt = performance.now();
       onPause?.();
-      dialog.showModal();
+      modal.showModal();
     }
 
+    const openSettings = () => openDialog(dialog);
     document.querySelector('#open-settings').addEventListener('click',openSettings);
+    document.querySelector('#open-game-info')?.addEventListener('click',() => openDialog(info));
     addEventListener('keydown',event => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
       event.preventDefault();
       if (dialog.open) dialog.close();
+      else if (info?.open) info.close();
       else openSettings();
     },{signal});
-    document.querySelector('#close-settings').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('click', event => {
-      if (event.target !== dialog) return;
-      const {left,right,top,bottom} = dialog.getBoundingClientRect();
-      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom){
-        dialog.close();
-      }
-    });
-    dialog.addEventListener('close', () => {
-      const duration = performance.now()-pausedAt;
-      pausedAt = null;
-      onResume?.(duration,startOnClose);
-      startOnClose = false;
-    });
-    function updateFieldInput(){
-      fieldInput.disabled = fieldAutoOnly && !preferences.auto;
-      fieldInput.checked = !fieldInput.disabled && preferences.fullField;
+    for (const modal of info ? [dialog,info] : [dialog]){
+      modal.querySelector('[data-close]').addEventListener('click',() => modal.close());
+      modal.addEventListener('click',event => {
+        if (event.target !== modal) return;
+        const {left,right,top,bottom} = modal.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom){
+          modal.close();
+        }
+      });
+      modal.addEventListener('close',() => {
+        const duration = performance.now()-pausedAt;
+        pausedAt = null;
+        onResume?.(duration,startOnClose);
+        startOnClose = false;
+      });
     }
 
     for (const input of dialog.querySelectorAll('input[name]')){
       input.checked = preferences[input.name];
       input.addEventListener('change', () => {
         preferences[input.name] = input.checked;
-        if (input.name === 'auto'){
-          startOnClose = input.checked;
-          updateFieldInput();
-        }
-        if (input.name === 'smooth') save(settingsKey,{smooth:preferences.smooth});
-        else saveShared();
+        if (input.name === 'auto') startOnClose = input.checked;
+        saveShared();
         if (input.name === 'color') document.body.classList.toggle('arcade-pastel',preferences.color);
         audio.unlock();
       });
     }
-    updateFieldInput();
     setupFullscreen(openSettings,dialog,signal);
 
     // Retry when the page is restored or receives a gesture that permits audio.
@@ -404,6 +403,6 @@
     return {unlock,playEffect,dispose};
   }
 
-  const menu = () => game({effectLabel:'Звуки игр'});
+  const menu = () => game({});
   globalThis.arcade = {game,menu,path,player,setPlayer,prepareAudio};
 })();

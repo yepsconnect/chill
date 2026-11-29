@@ -29,17 +29,19 @@ canvas{display:block;touch-action:none}
 #audio-start:hover{background:#222}
 .icon-button:hover{background:#222}
 .icon-button:focus-visible,input[role="switch"]:focus-visible{outline:2px solid #d5e8dc;outline-offset:3px}
+.score-button{display:flex;align-items:center;gap:6px;width:auto;min-width:40px;padding:0 8px;font:inherit}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #score{font-variant-numeric:tabular-nums}
 #hint{
   position:fixed;bottom:24px;left:0;width:100%;text-align:center;pointer-events:none;
   font-size:13px;letter-spacing:.08em;color:#888;
 }
-#settings{
+.arcade-dialog{
   width:min(400px,calc(100% - 32px));max-height:calc(100dvh - 32px);padding:20px;
   background:#151515;color:#eee;border:1px solid #363636;border-radius:20px;
   box-shadow:0 16px 48px #0009;overflow:auto;overscroll-behavior:contain;
 }
-#settings::backdrop{background:#000b}
+.arcade-dialog::backdrop{background:#000b}
 .settings-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .settings-header h1{margin:0;font-size:22px;font-weight:650}
 .setting-row{
