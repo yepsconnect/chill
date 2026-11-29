@@ -310,19 +310,19 @@
       [[41,48,55,60], [72,69,67]],
       [[43,50,53,57], [69,67,62]]
     ]},
-    snake:{length:3.9,bars:[
+    snake:{length:4.05,voice:'triangle',attack:.035,noteLength:.68,rhythm:[0,.32,.61],echo:0,bars:[
       [[43,50,54,59], [67,71,69]],
       [[45,52,55,60], [72,69,67]],
       [[48,55,59,64], [76,74,71]],
       [[50,57,60,66], [69,66,67]]
     ]},
-    blocks:{length:3.2,voice:'triangle',bars:[
+    blocks:{length:3.2,attack:.02,noteLength:.57,rhythm:[0,.15,.37,.68],echo:.18,bars:[
       [[51,58,62,67], [75,79,77,70]],
       [[48,55,58,63], [72,75,70]],
       [[44,51,55,60], [72,75,79,75]],
       [[46,53,60,62], [77,74,70]]
     ]},
-    maze:{length:4.65,bars:[
+    maze:{length:5.15,attack:.44,noteLength:2.55,rhythm:[0,.35,.68],echo:.63,bars:[
       [[45,52,57,60], [69,76]],
       [[41,48,52,55], [72,71]],
       [[48,55,59,64], [67,74,76]],
@@ -330,13 +330,13 @@
       [[45,55,59,64], [71,72,64]],
       [[40,47,55,62], [67,64]]
     ]},
-    orbit:{length:4.2,bars:[
+    orbit:{length:4.5,attack:.14,noteLength:2.1,rhythm:[0,.46,.72],echo:.46,shimmer:19,bars:[
       [[42,49,57,64], [81,76]],
       [[38,45,52,61], [76,78,73]],
       [[45,52,56,61], [80,76]],
       [[40,47,54,59], [78,71,76]]
     ]},
-    race:{length:3.55,voice:'triangle',bars:[
+    race:{length:3.55,voice:'triangle',attack:.065,noteLength:.92,rhythm:[0,.22,.49,.68],echo:0,bass:[0,.43,.74],bars:[
       [[46,53,57,60], [70,72,77,74]],
       [[43,50,53,58], [67,70,74]],
       [[48,55,58,62], [72,74,79,77]],
@@ -388,14 +388,22 @@
       if (nextBar < now) nextBar = now+0.02;
       if (nextBar > now+0.25) return;
 
-      const {bars,length,voice} = activeTrack;
+      const {
+        bars,length,voice,rhythm,shimmer,bass,
+        attack = .055,noteLength = 1.65,echo = .32
+      } = activeTrack;
       const [chord, melody] = bars[barIndex];
       chord.forEach((note,i) => tone(musicGain,note,nextBar,length+1,opening ? 0.12 : 1.2,i === 0 ? 0.045 : 0.028));
       melody.forEach((note,i) => {
-        const start = nextBar+(opening ? 0.03 : 0.45)+i*length/(melody.length+1);
-        tone(musicGain,note,start,1.65,0.055,0.022,voice);
-        tone(musicGain,note,start+0.32,1.45,0.055,0.006);
+        const beat = rhythm?.[i] ?? i/(melody.length+1);
+        const start = nextBar+(opening ? .03 : .28)+beat*length;
+        tone(musicGain,note,start,noteLength,attack,.022,voice);
+        if (echo) tone(musicGain,note,start+echo,noteLength*.88,attack,.006);
+        if (shimmer) tone(musicGain,note+shimmer,start,noteLength*.5,attack,.0045);
       });
+      for (const beat of bass ?? []){
+        tone(musicGain,chord[0]-12,nextBar+beat*length,.72,.055,.029);
+      }
       nextBar += length;
       barIndex = (barIndex+1) % bars.length;
     }

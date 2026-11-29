@@ -5,12 +5,12 @@
   const lanes = [0,1,2];
   const steering = {ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1};
   const palette = {
-    mono:{road:'#14181d',mark:'#515c65',player:'#e3e9ec',traffic:['#a9b1b9','#8d9aa6']},
-    pastel:{road:'#20292c',mark:'#687d7d',player:'#efdbac',traffic:['#b8d9cf','#cfc2ea']}
+    mono:{window:'#59656e',player:'#e3e9ec',traffic:['#a9b1b9','#8d9aa6']},
+    pastel:{window:'#586876',player:'#efdbac',traffic:['#b8d9cf','#cfc2ea']}
   };
   const entryY = -.12, autoSpeed = .17, rowGap = .34;
-  let width, height, laneWidth, carWidth, carHeight, driverY;
-  let mode = 'ready', targetLane, driverLane, travel, rows, points, usedAuto, restartIn;
+  let width, height, laneWidth, tileSize, carWidth, carHeight, driverY;
+  let mode = 'ready', targetLane, driverLane, rows, points, usedAuto, restartIn;
   let pointer = null, lastFrame, lastPaint = -Infinity;
   const ui = arcade.game({
     id:'race',
@@ -35,8 +35,9 @@
     board.height = Math.round(height*scale);
     ctx.setTransform(scale,0,0,scale,0,0);
     laneWidth = Math.min(width*.94,Math.max(width*.65,height*.86))/3;
-    carWidth = Math.min(laneWidth*.48,Math.min(width,height)*.082,54);
-    carHeight = carWidth*1.58;
+    tileSize = Math.floor(Math.min(laneWidth*.24,Math.min(width,height)*.043,28));
+    carWidth = tileSize*2;
+    carHeight = tileSize*3;
     driverY = preferences.auto ? 1-(carHeight*.5+15)/Math.max(1,height) : .84;
     lastPaint = -Infinity;
   }
@@ -48,7 +49,7 @@
 
   function reset(){
     targetLane = driverLane = 1;
-    points = travel = 0;
+    points = 0;
     usedAuto = false;
     rows = [];
   }
@@ -111,16 +112,16 @@
       : targetLane;
 
     const advance = speed*dt;
-    travel += advance;
     const hitHeight = carHeight*.85/Math.max(1,height);
+    const hitLane = carWidth*.92/Math.max(1,laneWidth);
     for (const row of rows){
       const previousY = row.y;
       row.y += advance;
       if (row.passed) continue;
 
       if (row.y >= driverY-hitHeight && previousY <= driverY+hitHeight &&
-          row.cars.some(lane => lane >= Math.min(previousLane,driverLane)-.43 &&
-            lane <= Math.max(previousLane,driverLane)+.43)){
+          row.cars.some(lane => lane >= Math.min(previousLane,driverLane)-hitLane &&
+            lane <= Math.max(previousLane,driverLane)+hitLane)){
         ui.playEffect();
         finish();
         return;
@@ -135,62 +136,34 @@
     while (rows[0]?.y > 1.15) rows.shift();
   }
 
-  function roadScale(y){
-    return .73+.27*Math.max(0,Math.min(1,y));
+  function laneX(lane){
+    return width/2+(lane-1)*laneWidth;
   }
 
-  function laneX(lane,y){
-    return width/2+(lane-1)*laneWidth*roadScale(y);
-  }
-
-  function line(x1,y1,x2,y2){
-    ctx.moveTo(x1,y1);
-    ctx.lineTo(x2,y2);
-  }
-
-  function drawCar(lane,y,color){
-    const scale = roadScale(y);
-    const w = carWidth*scale, h = carHeight*scale;
-    const x = laneX(lane,y)-w/2, top = y*height-h/2;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x,top,w,h,w*.18);
-    ctx.fill();
-    ctx.fillStyle = '#273139';
-    ctx.beginPath();
-    ctx.roundRect(x+w*.18,top+h*.25,w*.64,h*.24,w*.08);
-    ctx.fill();
+  function drawCar(lane,y,bodyColor,windowColor){
+    const left = laneX(lane)-carWidth/2;
+    const top = y*height-carHeight/2;
+    const gap = Math.max(1,tileSize*.09);
+    const size = tileSize-2*gap;
+    for (let row = 0; row < 3; row++){
+      ctx.fillStyle = row === 1 ? windowColor : bodyColor;
+      for (let column = 0; column < 2; column++){
+        ctx.beginPath();
+        ctx.roundRect(left+column*tileSize+gap,top+row*tileSize+gap,size,size,tileSize*.13);
+        ctx.fill();
+      }
+    }
   }
 
   function draw(){
     ctx.clearRect(0,0,width,height);
-    if (carWidth < 2) return;
+    if (tileSize < 3) return;
     const colors = preferences.color ? palette.pastel : palette.mono;
-    ctx.fillStyle = colors.road;
-    ctx.beginPath();
-    ctx.moveTo(laneX(-.5,0),0);
-    ctx.lineTo(laneX(2.5,0),0);
-    ctx.lineTo(laneX(2.5,1),height);
-    ctx.lineTo(laneX(-.5,1),height);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = colors.mark;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const edge of [-.5,2.5]) line(laneX(edge,0),0,laneX(edge,1),height);
-    for (const separator of [.5,1.5]){
-      for (let y = travel%.12-.12; y < 1; y += .12){
-        line(laneX(separator,y),y*height,laneX(separator,y+.046),(y+.046)*height);
-      }
-    }
-    ctx.stroke();
-
     for (const row of rows){
-      for (const lane of row.cars) drawCar(lane,row.y,colors.traffic[lane%2]);
+      for (const lane of row.cars) drawCar(lane,row.y,colors.traffic[lane%2],colors.window);
     }
     ctx.globalAlpha = mode === 'over' ? .44 : 1;
-    drawCar(driverLane,driverY,colors.player);
+    drawCar(driverLane,driverY,colors.player,colors.window);
     ctx.globalAlpha = 1;
   }
 
@@ -221,7 +194,7 @@
   function aimTouch(event){
     const bounds = board.getBoundingClientRect();
     const offset = event.clientX-bounds.left-width/2;
-    targetLane = Math.max(0,Math.min(lanes.length-1,Math.round(1+offset/Math.max(1,laneWidth*roadScale(driverY)))));
+    targetLane = Math.max(0,Math.min(lanes.length-1,Math.round(1+offset/Math.max(1,laneWidth))));
   }
 
   board.addEventListener('pointerdown',event => {
