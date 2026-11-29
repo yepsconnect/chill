@@ -1,0 +1,17 @@
+.home{
+  min-height:100dvh;display:grid;place-items:center;padding:24px;background:#0d0e0e;color:#eee;
+}
+.home-content{width:min(100%,360px)}
+.home-content h1{margin:0 0 26px;font-size:clamp(2rem,8vw,3.25rem);font-weight:650;letter-spacing:-.05em}
+.home-content label{display:block;margin-bottom:7px;color:#b8b8b8;font-size:.875rem}
+.home-content input,.game-list a{
+  display:block;width:100%;padding:12px 14px;background:#171818;border:1px solid #383b3a;
+  border-radius:10px;color:inherit;font:inherit;
+}
+.game-list{display:grid;gap:8px;margin-top:22px}
+.game-list a{text-decoration:none;font-weight:550}
+.game-list a:hover{background:#232725;border-color:#777e79}
+.home-content :is(input,a):focus-visible{outline:2px solid #c2dacb;outline-offset:3px}
+.home.arcade-pastel [data-game="snake"]{color:#c0e3cb;background:#202a25;border-color:#3f5045}
+.home.arcade-pastel [data-game="blocks"]{color:#ddd0f2;background:#292533;border-color:#494052}
+.home.arcade-pastel .game-list a:hover{border-color:currentColor}

@@ -1,139 +1,23 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Snake</title><style>*{box-sizing:border-box}body{margin:0;background:#000;color:#777;font:13px system-ui;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh}#hud{position:fixed;top: max(12px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none}#auto{
-  position:absolute;left:50%;top:-4px;transform:translateX(-50%);
-  pointer-events:auto;border:1px solid #666;border-radius:999px;
-  min-height:40px;padding:6px 12px;background:#111;color:#ccc;font:inherit;cursor:pointer;
-}
-#auto[aria-pressed="true"]{background:#ddd;color:#111;border-color:#ddd}
-#auto:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#hint{position:fixed;bottom:24px;left:0;width:100%;text-align:center;pointer-events:none;letter-spacing:.08em}</style><canvas></canvas><div id="hud"><span id="score"></span><button id="auto" type="button" aria-pressed="false">Автомод</button><span id="best"></span></div><div id="hint"></div><script>
-const c=document.querySelector('canvas'),g=c.getContext('2d'),score=document.querySelector('#score'),best=document.querySelector('#best'),hint=document.querySelector('#hint');
-const autoToggle = document.querySelector('#auto');
-const directions = [{x:0,y:1},{x:1,y:0},{x:0,y:-1},{x:-1,y:0}];
-let auto = false, cycleOrder;
-let W,H,C,R,S,ox,oy,snake,prev,food,dir,next,mode,points,last=0,interval=180,record=0;try{record=+localStorage.snakeBest||0}catch{};function resize(){W=c.clientWidth;H=c.clientHeight;let d=devicePixelRatio||1;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);S=Math.max(20,Math.min(34,W/15));C=Math.max(8,Math.floor(W/S));R=Math.max(8,Math.floor(H/S));ox=(W-(C-1)*S)/2;oy=(H-(R-1)*S)/2;
-  cycleOrder = buildCycle();
-  reset();
-  if (auto) start();
-}
-function reset(){let x=Math.floor(C/2),y=Math.floor(R/2);snake=Array.from({length:5},(_,i)=>({x,y:y-i}));prev=snake.map(p=>({...p}));dir=next={x:0,y:1};points=0;interval=180;mode='ready';place();hud()}function place(){let free=[];for(let y=0;y<R;y++)for(let x=0;x<C;x++)if(!snake.some(p=>p.x===x&&p.y===y))free.push({x,y});food=free[Math.floor(Math.random()*free.length)]||null}function hud(){score.textContent=String(points).padStart(2,'0');best.textContent='BEST '+record;hint.textContent=mode==='ready'?'КОСНИСЬ, ЧТОБЫ НАЧАТЬ':mode==='dead'?(auto?'АВТОПЕРЕЗАПУСК':'КОСНИСЬ, ЧТОБЫ ПОВТОРИТЬ'):mode==='win'?'ПОБЕДА · ИГРАТЬ СНОВА':''}function start(){if(mode==='dead'||mode==='win')reset();mode='play';last=performance.now();hud()}
-function turn(x,y){
-  if (auto) return;
-  if (mode !== 'play') start();
-  if (x !== -dir.x || y !== -dir.y) next = {x,y};
-}
-
-function advance(point, direction){
-  return {x:(point.x+direction.x+C)%C, y:(point.y+direction.y+R)%R};
-}
-
-function cellIndex(point){
-  return point.y*C + point.x;
-}
-
-function buildCycle(){
-  const size = C*R;
-  const middle = Math.floor(R/2);
-  const neighbors = Array.from({length:size}, (_, id) => [
-    (id - C + size) % size,
-    (id + C) % size
-  ]);
-
-  // Join the vertical loops without cutting through the starting snake.
-  // Alternating the joins keeps the two cuts in any one column on distinct edges.
-  for (let x = 0; x < C-1; x++){
-    const upper = (middle + x%2)*C + x;
-    const lower = upper + C;
-    neighbors[upper][1] = upper+1;
-    neighbors[upper+1][1] = upper;
-    neighbors[lower][0] = lower+1;
-    neighbors[lower+1][0] = lower;
-  }
-
-  const order = new Int32Array(size);
-  let current = middle*C + Math.floor(C/2);
-  let previous = current-C;
-  for (let i = 0; i < order.length; i++){
-    order[current] = i;
-    const [first, second] = neighbors[current];
-    const following = first === previous ? second : first;
-    previous = current;
-    current = following;
-  }
-  return order;
-}
-
-function autoDirection(){
-  const head = snake[0];
-  const moves = directions.filter(direction => direction.x !== -dir.x || direction.y !== -dir.y)
-    .map(direction => ({direction, point:advance(head,direction)}));
-  const occupied = new Set(snake.slice(0,-1).map(cellIndex));
-  const legal = moves.filter(move => !occupied.has(cellIndex(move.point)));
-  const size = cycleOrder.length;
-  const headOrder = cycleOrder[cellIndex(head)];
-  const offset = point => (cycleOrder[cellIndex(point)] - headOrder + size) % size;
-  let tailOffset = size;
-  for (const segment of snake.slice(1)){
-    const segmentOffset = offset(segment);
-    if (segmentOffset >= tailOffset) return recoveryDirection(legal);
-    tailOffset = segmentOffset;
-  }
-
-  // Moving forward without passing the tail preserves the body's order.
-  // Stop at the food so each step brings the head closer to eating it.
-  const limit = Math.min(tailOffset, offset(food));
-  let chosen, progress = 0;
-  for (const move of legal){
-    const distance = offset(move.point);
-    if (distance <= limit && distance > progress){
-      progress = distance;
-      chosen = move.direction;
-    }
-  }
-  return chosen ?? recoveryDirection(legal);
-}
-
-function recoveryDirection(moves){
-  const foodCell = cellIndex(food);
-  let chosen, bestArea = -1, bestDistance = Infinity;
-  for (const {direction,point} of moves){
-    const headCell = cellIndex(point);
-    const eating = headCell === foodCell;
-    const body = new Set(snake.slice(0,eating ? snake.length : -1).map(cellIndex));
-    const queue = [point];
-    const distances = new Int32Array(C*R).fill(-1);
-    distances[headCell] = 0;
-    for (let i = 0; i < queue.length; i++){
-      const from = queue[i];
-      const distance = distances[cellIndex(from)] + 1;
-      for (const direction of directions){
-        const neighbor = advance(from,direction);
-        const id = cellIndex(neighbor);
-        if (distances[id] >= 0 || body.has(id)) continue;
-        distances[id] = distance;
-        queue.push(neighbor);
-      }
-    }
-
-    const distance = distances[foodCell] < 0 ? Infinity : distances[foodCell];
-    if (queue.length > bestArea || (queue.length === bestArea && distance < bestDistance)){
-      bestArea = queue.length;
-      bestDistance = distance;
-      chosen = direction;
-    }
-  }
-  return chosen ?? dir;
-}
-
-autoToggle.addEventListener('click', () => {
-  auto = !auto;
-  autoToggle.setAttribute('aria-pressed', String(auto));
-  if (auto && mode !== 'play') start();
-  else hud();
-});
-
-function step(){
-  if (auto) next = autoDirection();
-  dir=next;let h=advance(snake[0],dir),eat=food&&h.x===food.x&&h.y===food.y; if(snake.slice(0,eat?snake.length:-1).some(p=>p.x===h.x&&p.y===h.y)){mode='dead';prev=snake.map(p=>({...p}));hud();return}prev=snake.map(p=>({...p}));snake.unshift(h);if(!eat)snake.pop();else{points++;interval=Math.max(85,180-points*4);if(points>record){record=points;try{localStorage.snakeBest=record}catch{}}place();if(!food)mode='win';hud()}}function dot(x,y,r,color){g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}function frame(t){
-  if (auto && mode === 'dead' && t-last >= 850) start();
-  if(mode==='play'&&t-last>=interval){step();last=t}let f=mode==='play'?Math.min(1,(t-last)/interval):1;g.clearRect(0,0,W,H);for(let y=0;y<R;y++)for(let x=0;x<C;x++)dot(ox+x*S,oy+y*S,1.8,'#303030');if(food)dot(ox+food.x*S,oy+food.y*S,S*.31,mode==='dead'?'#333':'#ddd');for(let i=snake.length-1;i>=0;i--){let p=snake[i],q=prev[i]||p,dx=p.x-q.x,dy=p.y-q.y,x=ox+(q.x+(Math.abs(dx)>1?dx-Math.sign(dx)*C:dx)*f)*S,y=oy+(q.y+(Math.abs(dy)>1?dy-Math.sign(dy)*R:dy)*f)*S,r=S*(i===0?.41:Math.max(.22,.34-i*.009));let v=mode==='dead'?65:Math.max(155,255-i*8);for(let wx of [-C*S,0,C*S])for(let wy of [-R*S,0,R*S]){let xx=x+wx,yy=y+wy;if(xx+r<0||xx-r>W||yy+r<0||yy-r>H)continue;dot(xx,yy,r,`rgb(${v},${v},${v})`);if(i===0){for(let k of [-1,1]){let ex=xx+dir.x*r*.25-dir.y*k*r*.37,ey=yy+dir.y*r*.25+dir.x*k*r*.37;if(mode==='dead'){g.strokeStyle='#eee';g.lineWidth=1.8;g.beginPath();g.moveTo(ex-3,ey-3);g.lineTo(ex+3,ey+3);g.moveTo(ex+3,ey-3);g.lineTo(ex-3,ey+3);g.stroke()}else dot(ex,ey,1.7,'#111')}}}}requestAnimationFrame(frame)}let keys={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};addEventListener('keydown',e=>{if(keys[e.key]){e.preventDefault();turn(...keys[e.key])}else if(e.target!==autoToggle&&(e.code==='Space'||e.key==='Enter')){e.preventDefault();if(mode!=='play')start()}});let touch; c.addEventListener('pointerdown',e=>{touch={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId)});c.addEventListener('pointerup',e=>{if(!touch)return;let x=e.clientX-touch.x,y=e.clientY-touch.y;touch=null;if(Math.max(Math.abs(x),Math.abs(y))<15){if(mode!=='play')start();return}Math.abs(x)>Math.abs(y)?turn(Math.sign(x),0):turn(0,Math.sign(y))});addEventListener('resize',resize);resize();requestAnimationFrame(frame);
-</script></html>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Игры</title>
+<link rel="stylesheet" href="assets/arcade.css">
+<link rel="stylesheet" href="assets/home.css">
+<script defer src="assets/arcade.js"></script>
+<script defer src="assets/home.js"></script>
+</head>
+<body class="home">
+<main class="home-content">
+  <h1>Игры</h1>
+  <label for="player">Имя игрока</label>
+  <input id="player" name="player" autocomplete="nickname" maxlength="24" placeholder="Игрок">
+  <nav class="game-list" aria-label="Выбор игры">
+    <a href="./snake/" data-game="snake">Змейка</a>
+    <a href="./blocks/" data-game="blocks">Блоки</a>
+  </nav>
+</main>
+</body>
+</html>
