@@ -2,7 +2,6 @@
   const canvas = document.querySelector('#maze-board');
   const context = canvas.getContext('2d');
   const hint = document.querySelector('#hint');
-  const controls = document.querySelector('.maze-controls');
   const directions = [
     {x:0,y:-1,bit:1,opposite:4}, {x:1,y:0,bit:2,opposite:8},
     {x:0,y:1,bit:4,opposite:1}, {x:-1,y:0,bit:8,opposite:2}
@@ -11,14 +10,14 @@
   const pastel = {wall:'#526963',head:'#c8e9dc',trail:'#9bc9bb',exit:'#f3d5a5'};
   const mono = {wall:'#535b59',head:'#edf0ed',trail:'#b7c2bd',exit:'#e1e5e0'};
   const manualDelay = 105, autoDelay = 360;
-  let width, height, maze, walls, cellSize, left, top;
+  let width, height, maze, walls, cellWidth, cellHeight, left, top;
   let mode, position, previous, moves, lastMove, wonAt, trail, explorer, usedAuto, touch;
   const ui = arcade.game({
     id:'maze',
     effectLabel:'Звук выхода',
     help:[
       'Найди выход, отмеченный светящимся кольцом. Чем меньше лишних шагов, тем выше счёт.',
-      'Двигайся стрелками, клавишами WASD, свайпами или кнопками под полем. Соседнюю клетку можно коснуться.'
+      'Двигайся стрелками или клавишами WASD. На сенсорном экране можно смахнуть в нужную сторону или коснуться соседней клетки.'
     ],
     onPause(){ touch = null; },
     onResume(duration,autoStart){
@@ -58,8 +57,9 @@
   function generateMaze(columns,rows){
     const cells = new Uint8Array(columns*rows);
     const visited = new Uint8Array(cells.length);
-    const path = [0];
-    visited[0] = 1;
+    const start = cells.length-columns;
+    const path = [start];
+    visited[start] = 1;
     while (path.length){
       const cell = path.at(-1);
       const x = cell%columns, y = Math.floor(cell/columns);
@@ -80,25 +80,26 @@
       path.push(next);
     }
 
-    const fromStart = distancesFrom(cells,columns,0);
-    let exit = 0, opening = 1;
-    for (let cell = 0; cell < cells.length; cell++){
-      const x = cell%columns, y = Math.floor(cell/columns);
-      const edge = y === 0 ? 1 : x === columns-1 ? 2 : y === rows-1 ? 4 : x === 0 ? 8 : 0;
-      if (edge && fromStart[cell] > fromStart[exit]){
-        exit = cell;
-        opening = edge;
+    const fromStart = distancesFrom(cells,columns,start);
+    let exit = start, opening = 8;
+    // Keep the exit clear of the toolbar and the round message.
+    for (let y = Math.ceil(rows/5); y < Math.ceil(rows*.85); y++){
+      for (const [cell,edge] of [[y*columns,8],[(y+1)*columns-1,2]]){
+        if (fromStart[cell] > fromStart[exit]){
+          exit = cell;
+          opening = edge;
+        }
       }
     }
-    return {cells,columns,rows,exit,opening,distances:distancesFrom(cells,columns,exit)};
+    return {cells,columns,rows,start,exit,opening,distances:distancesFrom(cells,columns,exit)};
   }
 
   function buildWalls(){
     const {cells,columns,rows,exit,opening} = maze;
     const path = new Path2D();
     function segment(x,y,toX,toY){
-      path.moveTo(left+x*cellSize,top+y*cellSize);
-      path.lineTo(left+toX*cellSize,top+toY*cellSize);
+      path.moveTo(left+x*cellWidth,top+y*cellHeight);
+      path.lineTo(left+toX*cellWidth,top+toY*cellHeight);
     }
     for (let y = 0; y < rows; y++){
       for (let x = 0; x < columns; x++){
@@ -114,9 +115,14 @@
   }
 
   function sizeMaze(){
-    cellSize = Math.max(0,Math.min((width-10)/maze.columns,(height-10)/maze.rows));
-    left = (width-cellSize*maze.columns)/2;
-    top = (height-cellSize*maze.rows)/2;
+    const inset = preferences.fullField ? 4 : 10;
+    const availableWidth = Math.max(0,width-inset)/maze.columns;
+    const availableHeight = Math.max(0,height-inset)/maze.rows;
+    const square = Math.min(availableWidth,availableHeight);
+    cellWidth = preferences.fullField ? availableWidth : square;
+    cellHeight = preferences.fullField ? availableHeight : square;
+    left = (width-cellWidth*maze.columns)/2;
+    top = (height-cellHeight*maze.rows)/2;
     walls = buildWalls();
   }
 
@@ -131,7 +137,6 @@
 
   function updateLayout(){
     document.body.classList.toggle('maze-full-field',preferences.fullField);
-    controls.hidden = preferences.auto;
     resize();
   }
 
@@ -143,7 +148,8 @@
     maze = generateMaze(columns,rows);
     sizeMaze();
     mode = 'ready';
-    position = previous = moves = wonAt = 0;
+    position = previous = maze.start;
+    moves = wonAt = 0;
     trail = [position];
     explorer = null;
     usedAuto = false;
@@ -152,7 +158,7 @@
   }
 
   function hud(){
-    const score = mode === 'ready' ? 0 : Math.round(1000*maze.distances[0]/(moves+maze.distances[position]));
+    const score = mode === 'ready' ? 0 : Math.round(1000*maze.distances[maze.start]/(moves+maze.distances[position]));
     ui.setScore(score);
     const messages = {
       ready:'НАЙДИ СВЕТЯЩИЙСЯ ВЫХОД',
@@ -204,13 +210,14 @@
 
   function coordinates(cell){
     return {
-      x:left+(cell%maze.columns+.5)*cellSize,
-      y:top+(Math.floor(cell/maze.columns)+.5)*cellSize
+      x:left+(cell%maze.columns+.5)*cellWidth,
+      y:top+(Math.floor(cell/maze.columns)+.5)*cellHeight
     };
   }
 
   function draw(time){
     context.clearRect(0,0,width,height);
+    const cellSize = Math.min(cellWidth,cellHeight);
     if (cellSize < 2) return;
     const colors = preferences.color ? pastel : mono;
     context.strokeStyle = colors.wall;
@@ -284,9 +291,6 @@
       if (mode !== 'play') input();
     }
   });
-  for (const button of controls.querySelectorAll('button')){
-    button.addEventListener('click',() => input(Number(button.dataset.direction)));
-  }
   canvas.addEventListener('pointerdown',event => {
     touch = {x:event.clientX,y:event.clientY};
     canvas.setPointerCapture(event.pointerId);
@@ -299,10 +303,10 @@
       input(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
     } else if (mode !== 'play'){
       input();
-    } else if (cellSize > 0){
+    } else if (cellWidth > 0 && cellHeight > 0){
       const bounds = canvas.getBoundingClientRect();
-      const x = Math.floor((event.clientX-bounds.left-left)/cellSize)-position%maze.columns;
-      const y = Math.floor((event.clientY-bounds.top-top)/cellSize)-Math.floor(position/maze.columns);
+      const x = Math.floor((event.clientX-bounds.left-left)/cellWidth)-position%maze.columns;
+      const y = Math.floor((event.clientY-bounds.top-top)/cellHeight)-Math.floor(position/maze.columns);
       const direction = directions.findIndex(step => step.x === x && step.y === y);
       if (direction >= 0) input(direction);
     }
