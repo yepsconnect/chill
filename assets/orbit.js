@@ -15,11 +15,13 @@
   const actions = {
     ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', Space:'fire'
   };
-  const shipY = .9, defenseY = .94, shipSpeed = .83, laserSpeed = 1.24, maxShield = 3;
+  const shipSpeed = .83, laserSpeed = 1.24, maxShield = 3;
+  const autoFlight = {shipSpeed:.32,laserSpeed:.86,spawnDelay:3.2,restAfterHit:.75};
   const pressed = new Set();
-  let width, height, symbol;
+  let width, height, symbol, shipY, defenseY;
   let mode = 'ready', pilotX, shield, points, elapsed, spawnIn, fireIn, restartIn;
   let drones, shots, sparks, usedAuto;
+  let autoTarget = null, restIn = 0;
   let pointer = null, lastFrame, lastPaint = -Infinity;
   const ui = arcade.game({
     id:'orbit',
@@ -31,6 +33,10 @@
     onPause:clearInput,
     onResume(_duration,autoStart){
       updateLayout();
+      if (!preferences.auto){
+        autoTarget = null;
+        restIn = 0;
+      }
       if (autoStart && mode !== 'play') start();
       else hud();
     }
@@ -49,6 +55,10 @@
     board.height = Math.round(height*scale);
     ctx.setTransform(scale,0,0,scale,0,0);
     symbol = Math.max(9,Math.min(20,Math.min(width,height)*.022));
+    const bottomGap = Math.max(16,symbol*1.45)/Math.max(1,height);
+    shipY = preferences.auto ? 1-Math.min(.2,bottomGap) : .9;
+    defenseY = preferences.auto ? Math.min(.99,shipY+bottomGap*.6) : .94;
+    pilotX = withinField(pilotX);
     lastPaint = -Infinity;
   }
 
@@ -62,6 +72,8 @@
     shield = maxShield;
     points = elapsed = fireIn = 0;
     spawnIn = .3;
+    autoTarget = null;
+    restIn = 0;
     usedAuto = false;
     drones = [];
     shots = [];
@@ -97,9 +109,9 @@
     const drone = {
       center:.095+Math.random()*.81,
       phase:Math.random()*Math.PI*2,
-      frequency:.85+Math.random()*1.3,
+      frequency:preferences.auto ? .55+Math.random()*.55 : .85+Math.random()*1.3,
       swing:.022+Math.random()*.039,
-      speed:.095+Math.random()*.058+(preferences.auto ? 0 : Math.min(.1,elapsed*.00055)),
+      speed:preferences.auto ? .065+Math.random()*.038 : .095+Math.random()*.058+Math.min(.1,elapsed*.00055),
       y:-.04,
       age:0
     };
@@ -108,28 +120,39 @@
 
   function fire(){
     if (fireIn > 0) return;
-    shots.push({x:pilotX,y:shipY-symbol/Math.max(1,height)});
-    fireIn = preferences.auto ? .3 : .21;
+    const speed = preferences.auto ? autoFlight.laserSpeed : laserSpeed;
+    shots.push({x:pilotX,y:laserOrigin(),speed});
+    fireIn = preferences.auto ? .5 : .21;
+  }
+
+  function laserOrigin(){
+    return shipY-symbol/Math.max(1,height);
+  }
+
+  function withinField(x){
+    const margin = Math.max(.025,Math.min(.5,(symbol*.72+4)/Math.max(1,width)));
+    return Math.max(margin,Math.min(1-margin,x));
   }
 
   function steer(target,dt){
-    const limit = shipSpeed*dt;
-    pilotX = Math.max(.025,Math.min(.975,pilotX+Math.max(-limit,Math.min(limit,target-pilotX))));
+    const limit = (preferences.auto ? autoFlight.shipSpeed : shipSpeed)*dt;
+    const distance = withinField(target)-pilotX;
+    const delta = preferences.auto ? distance*Math.min(1,dt*7) : distance;
+    pilotX = withinField(pilotX+Math.max(-limit,Math.min(limit,delta)));
   }
 
   function autoPilot(dt,hitX){
-    let target = pilotX, best = Infinity;
-    for (const drone of drones){
-      const flight = Math.max(0,(shipY-drone.y)/(laserSpeed+drone.speed));
-      const intercept = droneX(drone,drone.age+flight);
-      const priority = Math.abs(intercept-pilotX)*.36+Math.max(0,shipY-drone.y)*.72;
-      if (priority < best){
-        best = priority;
-        target = intercept;
-      }
+    restIn = Math.max(0,restIn-dt);
+    if (restIn > 0 || shots.length) return;
+    if (!drones.includes(autoTarget)){
+      autoTarget = drones.reduce((closest,drone) => !closest || drone.y > closest.y ? drone : closest,null);
     }
+    if (!autoTarget) return;
+
+    const flight = Math.max(0,(laserOrigin()-autoTarget.y)/(autoFlight.laserSpeed+autoTarget.speed));
+    const target = droneX(autoTarget,autoTarget.age+flight);
     steer(target,dt);
-    if (best !== Infinity && Math.abs(pilotX-target) <= hitX*.7) fire();
+    if (Math.abs(pilotX-target) <= hitX*.68) fire();
   }
 
   function updateRound(dt){
@@ -144,7 +167,7 @@
     fireIn -= dt;
     if (spawnIn <= 0){
       spawn();
-      spawnIn += preferences.auto ? 1.6 : Math.max(.56,1.35-elapsed*.006);
+      spawnIn += preferences.auto ? autoFlight.spawnDelay : Math.max(.56,1.35-elapsed*.006);
     }
 
     const hitX = symbol*.83/Math.max(1,width);
@@ -166,7 +189,7 @@
     }
     for (let i = shots.length-1; i >= 0; i--){
       const shot = shots[i], previousY = shot.y;
-      shot.y -= laserSpeed*dt;
+      shot.y -= shot.speed*dt;
       const hit = drones.findIndex(drone =>
         drone.y+hitY >= shot.y && drone.y-hitY <= previousY &&
         Math.abs(droneX(drone)-shot.x) <= hitX
@@ -175,6 +198,10 @@
         const [drone] = drones.splice(hit,1);
         sparks.push({x:droneX(drone),y:drone.y,age:0});
         shots.splice(i,1);
+        if (preferences.auto){
+          autoTarget = null;
+          restIn = autoFlight.restAfterHit;
+        }
         points += 10;
         ui.setScore(points);
         ui.playEffect();
@@ -187,7 +214,7 @@
       shield--;
     }
     for (const spark of sparks) spark.age += dt;
-    sparks = sparks.filter(spark => spark.age < .46);
+    sparks = sparks.filter(spark => spark.age < sparkLife());
     if (shield <= 0) finish();
   }
 
@@ -197,14 +224,19 @@
     ctx.stroke();
   }
 
+  function sparkLife(){
+    return preferences.auto ? .65 : .46;
+  }
+
   function draw(){
     ctx.clearRect(0,0,width,height);
     const colors = preferences.color ? palette.pastel : palette.mono;
+    const drift = preferences.auto ? .004 : .009;
     ctx.fillStyle = colors.trail;
     for (const star of stars){
       ctx.globalAlpha = star.opacity;
       ctx.beginPath();
-      ctx.arc(star.x*width,((star.y+elapsed*.009)%1)*height,star.radius,0,Math.PI*2);
+      ctx.arc(star.x*width,((star.y+elapsed*drift)%1)*height,star.radius,0,Math.PI*2);
       ctx.fill();
     }
     ctx.globalAlpha = .36;
@@ -240,8 +272,9 @@
     }
     ctx.stroke();
     for (const spark of sparks){
-      ctx.globalAlpha = 1-spark.age/.46;
-      ring(spark.x*width,spark.y*height,symbol*(.6+spark.age*3));
+      const fade = Math.min(1,spark.age/sparkLife());
+      ctx.globalAlpha = (preferences.auto ? .62 : 1)*(1-fade);
+      ring(spark.x*width,spark.y*height,symbol*(.6+fade*1.38));
     }
 
     ctx.globalAlpha = mode === 'over' ? .35 : 1;
@@ -260,7 +293,7 @@
     for (let i = 0; i < maxShield; i++){
       ctx.globalAlpha = i < shield ? .85 : .17;
       ctx.beginPath();
-      ctx.arc(width/2+(i-1)*10,height*.97,2.1,0,Math.PI*2);
+      ctx.arc(width/2+(i-1)*10,preferences.auto ? 60 : height*.97,2.1,0,Math.PI*2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
