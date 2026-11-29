@@ -14,4 +14,5 @@
 .home-content :is(input,a):focus-visible{outline:2px solid #c2dacb;outline-offset:3px}
 .home.arcade-pastel [data-game="snake"]{color:#c0e3cb;background:#202a25;border-color:#3f5045}
 .home.arcade-pastel [data-game="blocks"]{color:#ddd0f2;background:#292533;border-color:#494052}
+.home.arcade-pastel [data-game="maze"]{color:#efdab6;background:#2c2720;border-color:#51463a}
 .home.arcade-pastel .game-list a:hover{border-color:currentColor}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лабиринт</title>
+<link rel="stylesheet" href="../assets/arcade.css">
+<script defer src="../assets/arcade.js"></script>
+<script defer src="../assets/maze.js" data-runtime></script>
+</head>
+<body class="game maze">
+<main class="maze-layout">
+  <canvas id="maze-board" aria-label="Поле лабиринта"></canvas>
+  <p id="hint" role="status"></p>
+  <div class="maze-controls" role="group" aria-label="Управление">
+    <button class="icon-button" type="button" data-direction="3" aria-label="Влево">←</button>
+    <button class="icon-button" type="button" data-direction="0" aria-label="Вверх">↑</button>
+    <button class="icon-button" type="button" data-direction="2" aria-label="Вниз">↓</button>
+    <button class="icon-button" type="button" data-direction="1" aria-label="Вправо">→</button>
+  </div>
+</main>
+</body>
+</html>

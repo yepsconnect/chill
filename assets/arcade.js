@@ -52,7 +52,7 @@
     const historyKey = id+'History';
     const snakeSettings = read('snakeSettings');
     const blocksSettings = read('blocksSettings');
-    const saved = id === 'snake' ? snakeSettings : id === 'blocks' ? blocksSettings : null;
+    const saved = isMenu ? null : read(settingsKey);
     const shared = read('arcadeSettings');
     const oldMode = saved ?? snakeSettings ?? blocksSettings;
     const oldAudio = shared ?? read('arcadeAudio') ?? snakeSettings ?? blocksSettings;
