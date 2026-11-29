@@ -46,7 +46,7 @@
     return Number.isSafeInteger(legacy) && legacy > 0 ? [{score:legacy,date:null}] : [];
   }
 
-  function game({id,board,alternateAutoTrack = false,help = [],onPause,onResume}){
+  function game({id,board,help = [],onPause,onResume}){
     const isMenu = !id;
     const settingsKey = id+'Settings';
     const historyKey = id+'History';
@@ -71,7 +71,7 @@
     document.body.classList.toggle('arcade-pastel',preferences.color);
     let entries = isMenu ? [] : loadHistory(id,historyKey);
     let pausedAt = null, startOnClose = false;
-    const audio = createAudio(preferences,alternateAutoTrack,blocked => {
+    const audio = createAudio(preferences,id,blocked => {
       if (audioStart) audioStart.hidden = !blocked;
     });
     const lifetime = new AbortController();
@@ -299,24 +299,56 @@
     update();
   }
 
-  const musicBars = [
-    [[48,55,59,64], [72,76,74]],
-    [[45,52,55,60], [72,69,67]],
-    [[41,48,52,57], [69,72,76]],
-    [[43,50,57,62], [74,71,67]],
-    [[48,52,55,62], [67,72,74]],
-    [[45,52,55,59], [76,74,71]],
-    [[41,48,55,60], [72,69,67]],
-    [[43,50,53,57], [69,67,62]]
-  ];
-  const autoBars = [
+  const tracks = {
+    menu:{length:3.6,bars:[
+      [[48,55,59,64], [72,76,74]],
+      [[45,52,55,60], [72,69,67]],
+      [[41,48,52,57], [69,72,76]],
+      [[43,50,57,62], [74,71,67]],
+      [[48,52,55,62], [67,72,74]],
+      [[45,52,55,59], [76,74,71]],
+      [[41,48,55,60], [72,69,67]],
+      [[43,50,53,57], [69,67,62]]
+    ]},
+    snake:{length:3.9,bars:[
+      [[43,50,54,59], [67,71,69]],
+      [[45,52,55,60], [72,69,67]],
+      [[48,55,59,64], [76,74,71]],
+      [[50,57,60,66], [69,66,67]]
+    ]},
+    blocks:{length:3.2,voice:'triangle',bars:[
+      [[51,58,62,67], [75,79,77,70]],
+      [[48,55,58,63], [72,75,70]],
+      [[44,51,55,60], [72,75,79,75]],
+      [[46,53,60,62], [77,74,70]]
+    ]},
+    maze:{length:4.65,bars:[
+      [[45,52,57,60], [69,76]],
+      [[41,48,52,55], [72,71]],
+      [[48,55,59,64], [67,74,76]],
+      [[43,50,57,62], [74,69]],
+      [[45,55,59,64], [71,72,64]],
+      [[40,47,55,62], [67,64]]
+    ]},
+    orbit:{length:4.2,bars:[
+      [[42,49,57,64], [81,76]],
+      [[38,45,52,61], [76,78,73]],
+      [[45,52,56,61], [80,76]],
+      [[40,47,54,59], [78,71,76]]
+    ]},
+    race:{length:3.55,voice:'triangle',bars:[
+      [[46,53,57,60], [70,72,77,74]],
+      [[43,50,53,58], [67,70,74]],
+      [[48,55,58,62], [72,74,79,77]],
+      [[41,48,55,57], [69,72,77]]
+    ]}
+  };
+  const blocksAutoTrack = {length:2.85,bars:[
     [[50,57,64,65], [74,81,77]],
     [[46,53,60,62], [72,77,74]],
     [[48,55,62,64], [76,79,76]],
     [[45,52,55,62], [74,72,69]]
-  ];
-  const quietTrack = {bars:musicBars, length:3.6};
-  const blocksAutoTrack = {bars:autoBars, length:2.85};
+  ]};
   let audio;
 
   function prepareAudio(onReady){
@@ -329,13 +361,14 @@
     } catch {}
   }
 
-  function createAudio(preferences,alternateAutoTrack,showBlocked){
+  function createAudio(preferences,id,showBlocked){
     let musicGain, musicTimer, nextBar, activeTrack, barIndex = 0;
     let disposed = false;
 
-    function tone(output, note, start, length, attack, volume){
+    function tone(output, note, start, length, attack, volume, voice = 'sine'){
       const oscillator = audio.createOscillator();
       const envelope = audio.createGain();
+      oscillator.type = voice;
       oscillator.frequency.value = 440 * 2**((note-69)/12);
       envelope.gain.setValueAtTime(0, start);
       envelope.gain.linearRampToValueAtTime(volume, start+attack);
@@ -355,12 +388,12 @@
       if (nextBar < now) nextBar = now+0.02;
       if (nextBar > now+0.25) return;
 
-      const {bars,length} = activeTrack;
+      const {bars,length,voice} = activeTrack;
       const [chord, melody] = bars[barIndex];
       chord.forEach((note,i) => tone(musicGain,note,nextBar,length+1,opening ? 0.12 : 1.2,i === 0 ? 0.045 : 0.028));
       melody.forEach((note,i) => {
-        const start = nextBar+(opening ? 0.03 : 0.45)+i*length/4;
-        tone(musicGain,note,start,1.65,0.055,0.022);
+        const start = nextBar+(opening ? 0.03 : 0.45)+i*length/(melody.length+1);
+        tone(musicGain,note,start,1.65,0.055,0.022,voice);
         tone(musicGain,note,start+0.32,1.45,0.055,0.006);
       });
       nextBar += length;
@@ -378,7 +411,7 @@
 
     function syncMusic(){
       if (disposed) return;
-      const track = alternateAutoTrack && preferences.auto ? blocksAutoTrack : quietTrack;
+      const track = id === 'blocks' && preferences.auto ? blocksAutoTrack : tracks[id] ?? tracks.menu;
       if (!preferences.music || track !== activeTrack) stopMusic();
       showBlocked(preferences.music && Boolean(audio) && audio.state !== 'running');
       if (!preferences.music || musicGain || audio?.state !== 'running') return;
